@@ -2,6 +2,16 @@
 
 declare(strict_types=1);
 
+/**
+ * MonkeysLegion Logger v2
+ *
+ * @package   MonkeysLegion\Logger
+ * @author    MonkeysCloud <jorge@monkeyscloud.com>
+ * @license   MIT
+ *
+ * @requires  PHP 8.4
+ */
+
 namespace MonkeysLegion\Logger\Processor;
 
 use MonkeysLegion\Logger\LogRecord;
@@ -23,8 +33,8 @@ final class IntrospectionProcessor implements ProcessorInterface
         array $skipClasses = [],
     ) {
         $this->skipClasses = [
-            'MonkeysLegion\\Logger\\Logger',
-            'MonkeysLegion\\Logger\\Handler\\AbstractHandler',
+            'MonkeysLegion\Logger\\Logger',
+            'MonkeysLegion\Logger\\Handler\\AbstractHandler',
             ...$skipClasses,
         ];
     }

@@ -2,6 +2,16 @@
 
 declare(strict_types=1);
 
+/**
+ * MonkeysLegion Logger v2
+ *
+ * @package   MonkeysLegion\Logger
+ * @author    MonkeysCloud <jorge@monkeyscloud.com>
+ * @license   MIT
+ *
+ * @requires  PHP 8.4
+ */
+
 namespace MonkeysLegion\Logger\Handler;
 
 use MonkeysLegion\Logger\Formatter\FormatterInterface;
