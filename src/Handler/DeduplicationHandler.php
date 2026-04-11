@@ -83,7 +83,7 @@ final class DeduplicationHandler implements HandlerInterface
      */
     private function fingerprint(LogRecord $record): string
     {
-        return md5($record->level->value . ':' . $record->message);
+        return hash('xxh128', $record->level->value . ':' . $record->message);
     }
 
     /**

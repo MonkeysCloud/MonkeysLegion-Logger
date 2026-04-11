@@ -91,7 +91,7 @@ final class JsonFormatter implements FormatterInterface
     /**
      * @return array<string, mixed>
      */
-    private function normalizeException(\Throwable $e): array
+    private function normalizeException(\Throwable $e, int $depth = 0): array
     {
         $data = [
             'class'   => $e::class,
@@ -104,8 +104,8 @@ final class JsonFormatter implements FormatterInterface
             $data['trace'] = $this->formatTrace($e);
         }
 
-        if ($e->getPrevious() !== null) {
-            $data['previous'] = $this->normalizeException($e->getPrevious());
+        if ($e->getPrevious() !== null && $depth < 10) {
+            $data['previous'] = $this->normalizeException($e->getPrevious(), $depth + 1);
         }
 
         return $data;

@@ -56,12 +56,14 @@ final class RedactProcessor implements ProcessorInterface
     public function __invoke(LogRecord $record): LogRecord
     {
         $redactedContext = $this->redactArray($record->context);
+        $redactedExtra = $this->redactArray($record->extra);
+        $redactedMessage = $this->redactMessage($record->message);
 
         return new LogRecord(
             level:     $record->level,
-            message:   $record->message,
+            message:   $redactedMessage,
             context:   $redactedContext,
-            extra:     $record->extra,
+            extra:     $redactedExtra,
             channel:   $record->channel,
             timestamp: $record->timestamp,
             formatted: $record->formatted,
@@ -72,15 +74,19 @@ final class RedactProcessor implements ProcessorInterface
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */
-    private function redactArray(array $data): array
+    private function redactArray(array $data, int $depth = 0): array
     {
+        if ($depth > 20) {
+            return $data;
+        }
+
         $result = [];
 
         foreach ($data as $key => $value) {
             if (is_string($key) && $this->isSensitive($key)) {
                 $result[$key] = $this->replacement;
             } elseif (is_array($value)) {
-                $result[$key] = $this->redactArray($value);
+                $result[$key] = $this->redactArray($value, $depth + 1);
             } else {
                 $result[$key] = $value;
             }
@@ -100,5 +106,24 @@ final class RedactProcessor implements ProcessorInterface
         }
 
         return false;
+    }
+
+    /**
+     * Redact sensitive patterns from log messages.
+     *
+     * Detects patterns like "key=value" or "key: value" where key
+     * matches a sensitive field name.
+     */
+    private function redactMessage(string $message): string
+    {
+        foreach ($this->sensitiveKeys as $sensitive) {
+            // Match patterns: key=value, key: value, key="value", key='value'
+            // Values are bounded by whitespace, quotes, commas, semicolons, or end of string
+            $quoted = preg_quote($sensitive, '/');
+            $pattern = '/\b(' . $quoted . ')\s*[=:]\s*(?:"([^"]*)"|\'([^\']*)\'|(\S+))/i';
+            $message = preg_replace($pattern, '$1=' . $this->replacement, $message) ?? $message;
+        }
+
+        return $message;
     }
 }

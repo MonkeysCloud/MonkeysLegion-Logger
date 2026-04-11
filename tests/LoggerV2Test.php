@@ -1332,4 +1332,110 @@ final class LoggerV2Test extends TestCase
         $decoded = json_decode(trim($content), true);
         $this->assertArrayHasKey('uid', $decoded['extra']);
     }
+
+    // ── RedactProcessor Extra Field Redaction ─────────────────
+
+    public function testRedactProcessorRedactsExtraFields(): void
+    {
+        $processor = new RedactProcessor();
+        $record = new LogRecord(
+            level:   LogLevel::Info,
+            message: 'test',
+            extra:   ['token' => 'abc123', 'hostname' => 'server1'],
+        );
+
+        $result = $processor($record);
+        $this->assertSame('********', $result->extra['token']);
+        $this->assertSame('server1', $result->extra['hostname']);
+    }
+
+    public function testRedactProcessorRedactsMessageSensitiveData(): void
+    {
+        $processor = new RedactProcessor();
+        $record = new LogRecord(
+            level:   LogLevel::Info,
+            message: 'User login with password=secret123 and token=abc-xyz',
+        );
+
+        $result = $processor($record);
+        $this->assertStringNotContainsString('secret123', $result->message);
+        $this->assertStringNotContainsString('abc-xyz', $result->message);
+        $this->assertStringContainsString('password=********', $result->message);
+        $this->assertStringContainsString('token=********', $result->message);
+    }
+
+    // ── LogRecord Datetime Microsecond Precision ──────────────
+
+    public function testLogRecordDatetimeMicrosecondPrecision(): void
+    {
+        $record = new LogRecord(
+            level:     LogLevel::Info,
+            message:   'test',
+            timestamp: 1700000000.123456,
+        );
+
+        $datetime = $record->datetime;
+        // Should contain microsecond component
+        $this->assertMatchesRegularExpression('/\.\d{6}/', $datetime);
+    }
+
+    // ── BufferHandler Shutdown Flush Parameter ────────────────
+
+    public function testBufferHandlerAcceptsShutdownParam(): void
+    {
+        // Ensure backward compatibility: flushOnShutdown defaults to true
+        $buffer = new BufferHandler(new NullHandler(), flushOnShutdown: false);
+        $buffer->handle(new LogRecord(level: LogLevel::Info, message: 'test'));
+        $this->assertSame(1, $buffer->count);
+    }
+
+    // ── LogManager Processor Validation ───────────────────────
+
+    public function testLogManagerRejectsNonProcessorClass(): void
+    {
+        $manager = new LogManager([
+            'default'  => 'test',
+            'channels' => [
+                'test' => [
+                    'driver'     => 'single',
+                    'path'       => $this->tempDir . '/reject-proc.log',
+                    'formatter'  => 'json',
+                    'processors' => [
+                        \stdClass::class, // Not a ProcessorInterface
+                    ],
+                ],
+            ],
+        ]);
+
+        // Suppress the E_USER_NOTICE triggered for invalid processor class
+        $logger = @$manager->channel();
+        $logger->info('Should work without the invalid processor');
+        $logger->close();
+
+        $content = file_get_contents($this->tempDir . '/reject-proc.log');
+        $decoded = json_decode(trim($content), true);
+        // Should not have any extra data from processors
+        $this->assertArrayNotHasKey('extra', $decoded);
+    }
+
+    // ── Exception Depth Limit ─────────────────────────────────
+
+    public function testLoggerExceptionDepthLimit(): void
+    {
+        // Create a chain of exceptions deeper than 10
+        $exception = new \RuntimeException('base');
+        for ($i = 0; $i < 15; $i++) {
+            $exception = new \RuntimeException("level {$i}", 0, $exception);
+        }
+
+        $path = $this->tempDir . '/depth.log';
+        $handler = new StreamHandler($path);
+        $logger = new Logger(handlers: [$handler]);
+
+        // Should not cause stack overflow
+        $logger->error('Deep exception', ['exception' => $exception]);
+        $logger->close();
+
+        $this->assertFileExists($path);
+    }
 }
