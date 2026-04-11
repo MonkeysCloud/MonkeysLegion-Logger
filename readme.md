@@ -8,9 +8,9 @@ High-performance, **zero-dependency** PSR-3 logger for the MonkeysLegion PHP fra
 |---|---|
 | **PSR-3 Compliant** | ✅ Full `Psr\Log\LoggerInterface` |
 | **Zero External Dependencies** | ✅ Only `psr/log` interface |
-| **13 Handlers** | Stream, Rotating, Syslog, ErrorLog, Console, Null, Buffer, FingersCrossed, Deduplication, Group, Sampling |
+| **11 Handlers** | Stream, Rotating, Syslog, ErrorLog, Console, Null, Buffer, FingersCrossed, Deduplication, Group, Sampling |
 | **2 Formatters** | Line (template), JSON (structured) |
-| **7 Processors** | UID, Memory, Introspection, Timestamp, Redact, Environment |
+| **6 Processors** | UID, Memory, Introspection, Timestamp, Redact, Environment |
 | **PHP 8.4 Features** | Property hooks, asymmetric visibility, backed enum, match expressions |
 | **Context Stacking** | `pushContext()` / `popContext()` for scoped context |
 | **Log Metrics** | Real-time per-level counters with `$errorRate` |

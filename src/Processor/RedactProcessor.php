@@ -100,7 +100,14 @@ final class RedactProcessor implements ProcessorInterface
         $lower = strtolower($key);
 
         foreach ($this->sensitiveKeys as $sensitive) {
-            if ($lower === $sensitive || str_contains($lower, $sensitive)) {
+            if ($lower === $sensitive) {
+                return true;
+            }
+
+            // Match as a word segment bounded by separators (_, -, .)
+            // e.g., "user_password" matches "password" but "compass" does not match "pass"
+            $pattern = '/(?:^|[_\-\.])' . preg_quote($sensitive, '/') . '(?:$|[_\-\.])/';
+            if (preg_match($pattern, $lower) === 1) {
                 return true;
             }
         }

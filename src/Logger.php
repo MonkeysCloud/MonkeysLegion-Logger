@@ -91,9 +91,15 @@ final class Logger implements LoggerInterface
 
     public function log($level, string|\Stringable $message, array $context = []): void
     {
-        $logLevel = $level instanceof LogLevel
-            ? $level
-            : LogLevel::fromPsr3(is_string($level) ? $level : 'info');
+        if ($level instanceof LogLevel) {
+            $logLevel = $level;
+        } elseif (is_string($level)) {
+            $logLevel = LogLevel::fromPsr3($level);
+        } else {
+            throw new \Psr\Log\InvalidArgumentException(
+                sprintf('Log level must be a string or LogLevel enum, %s given.', get_debug_type($level)),
+            );
+        }
 
         $this->addRecord($logLevel, (string) $message, $context);
     }

@@ -33,6 +33,7 @@ final class IntrospectionProcessor implements ProcessorInterface
         array $skipClasses = [],
     ) {
         $this->skipClasses = [
+            'MonkeysLegion\Logger\\Processor\\IntrospectionProcessor',
             'MonkeysLegion\Logger\\Logger',
             'MonkeysLegion\Logger\\Handler\\AbstractHandler',
             ...$skipClasses,

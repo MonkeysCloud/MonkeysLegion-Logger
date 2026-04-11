@@ -42,6 +42,9 @@ final class ConsoleHandler extends AbstractHandler
     /** @var resource */
     private readonly mixed $output;
 
+    /** @var bool Whether the stream is a php:// wrapper */
+    private readonly bool $isPhpStream;
+
     public function __construct(
         LogLevel $minLevel = LogLevel::Debug,
         ?FormatterInterface $formatter = null,
@@ -49,6 +52,8 @@ final class ConsoleHandler extends AbstractHandler
         string $stream = 'php://stderr',
     ) {
         parent::__construct($minLevel, $formatter);
+
+        $this->isPhpStream = str_starts_with($stream, 'php://');
 
         $resource = fopen($stream, 'w');
         if ($resource === false) {
@@ -71,6 +76,8 @@ final class ConsoleHandler extends AbstractHandler
 
     public function close(): void
     {
-        // Don't close php:// streams
+        if (!$this->isPhpStream && is_resource($this->output)) {
+            fclose($this->output);
+        }
     }
 }

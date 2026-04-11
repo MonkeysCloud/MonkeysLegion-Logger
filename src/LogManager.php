@@ -194,12 +194,15 @@ final class LogManager
      */
     private function createRotatingHandler(array $config): RotatingFileHandler
     {
-        $path      = $this->str($config, 'path', 'logs/app.log');
-        $minLevel  = LogLevel::fromPsr3($this->str($config, 'level', 'debug'));
-        $maxFiles  = $this->int($config, 'max_files', 14);
-        $formatter = $this->resolveFormatter($config);
+        $path       = $this->str($config, 'path', 'logs/app.log');
+        $minLevel   = LogLevel::fromPsr3($this->str($config, 'level', 'debug'));
+        $maxFiles   = $this->int($config, 'max_files', 14);
+        $formatter  = $this->resolveFormatter($config);
+        $dateFormat = isset($config['date_format']) && is_string($config['date_format'])
+            ? $config['date_format']
+            : 'Y-m-d';
 
-        return new RotatingFileHandler($path, $minLevel, $formatter, $maxFiles);
+        return new RotatingFileHandler($path, $minLevel, $formatter, $maxFiles, $dateFormat);
     }
 
     /**
@@ -220,9 +223,10 @@ final class LogManager
     private function createErrorLogHandler(array $config): ErrorLogHandler
     {
         $messageType = $this->int($config, 'message_type', 0);
+        $destination = isset($config['destination']) ? (string) $config['destination'] : null;
         $minLevel    = LogLevel::fromPsr3($this->str($config, 'level', 'debug'));
 
-        return new ErrorLogHandler($messageType, null, $minLevel);
+        return new ErrorLogHandler($messageType, $destination, $minLevel);
     }
 
     /**
@@ -243,16 +247,27 @@ final class LogManager
     {
         $channelNames = $config['channels'] ?? [];
         if (!is_array($channelNames)) {
-            $channelNames = [];
+            throw new \InvalidArgumentException('Group handler channels configuration must be an array.');
         }
 
-        $handlers = [];
+        $handlers       = [];
         $channelsConfig = $this->config['channels'] ?? [];
 
+        if (!is_array($channelsConfig)) {
+            throw new \InvalidArgumentException('Logger channels configuration must be an array.');
+        }
+
         foreach ($channelNames as $name) {
-            if (is_string($name) && is_array($channelsConfig) && isset($channelsConfig[$name]) && is_array($channelsConfig[$name])) {
-                $handlers[] = $this->createHandlerFromConfig($channelsConfig[$name]);
+            if (!is_string($name)) {
+                throw new \InvalidArgumentException('Group handler channel references must be strings.');
             }
+            if (!array_key_exists($name, $channelsConfig)) {
+                throw new \InvalidArgumentException(sprintf('Group handler references undefined channel "%s".', $name));
+            }
+            if (!is_array($channelsConfig[$name])) {
+                throw new \InvalidArgumentException(sprintf('Group handler channel "%s" must be configured as an array.', $name));
+            }
+            $handlers[] = $this->createHandlerFromConfig($channelsConfig[$name]);
         }
 
         return new GroupHandler($handlers);
@@ -323,7 +338,8 @@ final class LogManager
             'syslog'           => $this->createSyslogHandler($config),
             'errorlog'         => $this->createErrorLogHandler($config),
             'console'          => $this->createConsoleHandler($config),
-            default            => new NullHandler(),
+            'null'             => new NullHandler(),
+            default            => $this->createCustomHandler($driver, $config),
         };
     }
 
@@ -348,13 +364,17 @@ final class LogManager
     {
         $type = $this->str($config, 'formatter', '');
 
+        $format = isset($config['format']) && is_string($config['format'])
+            ? $config['format']
+            : null;
+
         return match ($type) {
             'json' => new JsonFormatter(
                 prettyPrint: ($config['json_pretty_print'] ?? false) === true,
             ),
-            'line' => new LineFormatter(
-                format: $this->str($config, 'format', ''),
-            ),
+            'line' => $format !== null
+                ? new LineFormatter(format: $format)
+                : new LineFormatter(),
             default => null,
         };
     }

@@ -25,7 +25,8 @@ final class UidProcessor implements ProcessorInterface
 
     public function __construct(int $length = 16)
     {
-        $this->uid = bin2hex(random_bytes(max(1, intdiv($length, 2))));
+        $length    = max(4, min(32, $length));
+        $this->uid = substr(bin2hex(random_bytes((int) ceil($length / 2))), 0, $length);
     }
 
     public function __invoke(LogRecord $record): LogRecord
