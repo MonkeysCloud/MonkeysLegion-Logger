@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MonkeysLegion\Logger\Processor;
+
+use MonkeysLegion\Logger\LogRecord;
+
+/**
+ * NOVEL: Automatic sensitive data redaction in context.
+ *
+ * Scans context arrays for keys matching common sensitive field names
+ * (password, token, secret, credit_card, ssn, etc.) and replaces their
+ * values with a redaction marker. Essential for GDPR/PCI compliance.
+ */
+final class RedactProcessor implements ProcessorInterface
+{
+    /** @var list<string> */
+    private readonly array $sensitiveKeys;
+
+    private readonly string $replacement;
+
+    /**
+     * @param list<string> $sensitiveKeys  Keys to redact (case-insensitive match).
+     * @param string       $replacement    Replacement string.
+     */
+    public function __construct(
+        array $sensitiveKeys = [],
+        string $replacement  = '********',
+    ) {
+        $this->sensitiveKeys = $sensitiveKeys !== []
+            ? array_map('strtolower', $sensitiveKeys)
+            : [
+                'password', 'passwd', 'pass',
+                'token', 'access_token', 'refresh_token', 'api_key', 'apikey',
+                'secret', 'client_secret',
+                'credit_card', 'creditcard', 'card_number', 'cvv', 'cvc',
+                'ssn', 'social_security',
+                'authorization', 'auth',
+                'private_key', 'privatekey',
+            ];
+
+        $this->replacement = $replacement;
+    }
+
+    public function __invoke(LogRecord $record): LogRecord
+    {
+        $redactedContext = $this->redactArray($record->context);
+
+        return new LogRecord(
+            level:     $record->level,
+            message:   $record->message,
+            context:   $redactedContext,
+            extra:     $record->extra,
+            channel:   $record->channel,
+            timestamp: $record->timestamp,
+            formatted: $record->formatted,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function redactArray(array $data): array
+    {
+        $result = [];
+
+        foreach ($data as $key => $value) {
+            if (is_string($key) && $this->isSensitive($key)) {
+                $result[$key] = $this->replacement;
+            } elseif (is_array($value)) {
+                $result[$key] = $this->redactArray($value);
+            } else {
+                $result[$key] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    private function isSensitive(string $key): bool
+    {
+        $lower = strtolower($key);
+
+        foreach ($this->sensitiveKeys as $sensitive) {
+            if ($lower === $sensitive || str_contains($lower, $sensitive)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

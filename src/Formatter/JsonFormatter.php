@@ -1,71 +1,125 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MonkeysLegion\Logger\Formatter;
 
-use MonkeysLegion\Logger\Contracts\FormatterInterface;
-use Stringable;
+use MonkeysLegion\Logger\LogRecord;
 
 /**
- * Structured JSON formatter — one JSON object per log line.
+ * Structured JSON formatter for ELK/Datadog/CloudWatch.
  *
- * Ideal for log aggregation systems (ELK, Datadog, CloudWatch, Loki).
+ * Outputs one JSON object per line (JSON Lines format).
  */
-class JsonFormatter implements FormatterInterface
+final class JsonFormatter implements FormatterInterface
 {
-    private bool $prettyPrint;
-
     public function __construct(
-        bool $prettyPrint = false,
-    ) {
-        $this->prettyPrint        = $prettyPrint;
-    }
+        private readonly bool $prettyPrint       = false,
+        private readonly bool $includeStacktrace = true,
+    ) {}
 
-    public function format(
-        string          $level,
-        string|Stringable $message,
-        array           $context = [],
-        array           $extra = [],
-        string          $channel = 'app',
-        string          $env = 'dev',
-    ): string {
-        $record = [
-            'timestamp' => (new \DateTimeImmutable())->format('Y-m-d\TH:i:s.uP'),
-            'level'     => strtoupper($level),
-            'channel'   => $channel,
-            'env'       => $env,
-            'message'   => (string) $message,
+    public function format(LogRecord $record): string
+    {
+        $data = [
+            'datetime' => $record->datetime,
+            'channel'  => $record->channel,
+            'level'    => $record->level->value,
+            'message'  => $record->message,
         ];
 
-        if (!empty($context)) {
-            $record['context'] = $context;
+        if ($record->context !== []) {
+            $data['context'] = $this->normalizeContext($record->context);
         }
 
-        if (!empty($extra)) {
-            $record['extra'] = $extra;
+        if ($record->extra !== []) {
+            $data['extra'] = $record->extra;
         }
 
-        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
+        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
         if ($this->prettyPrint) {
             $flags |= JSON_PRETTY_PRINT;
         }
 
-        $json = json_encode($record, $flags);
+        return json_encode($data, $flags);
+    }
 
-        if (is_string($json)) {
-            return $json;
+    public function formatBatch(array $records): string
+    {
+        $lines = [];
+        foreach ($records as $record) {
+            $lines[] = $this->format($record);
+        }
+        return implode(PHP_EOL, $lines);
+    }
+
+    /**
+     * Normalize context for JSON serialization.
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizeContext(array $context): array
+    {
+        $normalized = [];
+
+        foreach ($context as $key => $value) {
+            if ($value instanceof \Throwable) {
+                $normalized[$key] = $this->normalizeException($value);
+            } elseif (is_object($value)) {
+                $normalized[$key] = $value instanceof \Stringable
+                    ? (string) $value
+                    : $value::class . '@' . spl_object_id($value);
+            } elseif (is_resource($value)) {
+                $normalized[$key] = sprintf('resource(%s)', get_resource_type($value));
+            } else {
+                $normalized[$key] = $value;
+            }
         }
 
-        // Preserve core fields when json_encode fails (e.g. resource or invalid UTF-8 in context)
-        $fallback = [
-            'timestamp' => $record['timestamp'],
-            'level'     => $record['level'],
-            'channel'   => $record['channel'],
-            'env'       => $record['env'],
-            'message'   => $record['message'],
-            'error'     => 'json_encode failed: ' . json_last_error_msg(),
+        return $normalized;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeException(\Throwable $e): array
+    {
+        $data = [
+            'class'   => $e::class,
+            'message' => $e->getMessage(),
+            'code'    => $e->getCode(),
+            'file'    => $e->getFile() . ':' . $e->getLine(),
         ];
 
-        $fallbackJson = json_encode($fallback, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        return is_string($fallbackJson) ? $fallbackJson : '{"error":"json_encode failed"}';
+        if ($this->includeStacktrace) {
+            $data['trace'] = $this->formatTrace($e);
+        }
+
+        if ($e->getPrevious() !== null) {
+            $data['previous'] = $this->normalizeException($e->getPrevious());
+        }
+
+        return $data;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function formatTrace(\Throwable $e): array
+    {
+        $lines = [];
+        foreach ($e->getTrace() as $i => $frame) {
+            $file     = $frame['file'] ?? 'unknown';
+            $line     = $frame['line'] ?? 0;
+            $class    = $frame['class'] ?? '';
+            $type     = $frame['type'] ?? '';
+            $function = $frame['function'];
+
+            $lines[] = "#{$i} {$file}:{$line} {$class}{$type}{$function}()";
+            if ($i >= 15) {
+                $lines[] = '... ' . (count($e->getTrace()) - 16) . ' more frames';
+                break;
+            }
+        }
+        return $lines;
     }
 }
