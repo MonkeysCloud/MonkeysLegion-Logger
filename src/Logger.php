@@ -187,7 +187,7 @@ final class Logger implements LoggerInterface
     /**
      * @return array<string, mixed>
      */
-    private function formatThrowable(\Throwable $e): array
+    private function formatThrowable(\Throwable $e, int $depth = 0): array
     {
         $data = [
             'class'   => $e::class,
@@ -197,8 +197,8 @@ final class Logger implements LoggerInterface
             'trace'   => $this->formatTrace($e),
         ];
 
-        if ($e->getPrevious() !== null) {
-            $data['previous'] = $this->formatThrowable($e->getPrevious());
+        if ($e->getPrevious() !== null && $depth < 10) {
+            $data['previous'] = $this->formatThrowable($e->getPrevious(), $depth + 1);
         }
 
         return $data;

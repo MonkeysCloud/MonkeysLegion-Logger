@@ -247,25 +247,11 @@ final class LogManager
         }
 
         $handlers = [];
+        $channelsConfig = $this->config['channels'] ?? [];
+
         foreach ($channelNames as $name) {
-            if (is_string($name)) {
-                $logger = $this->channel($name);
-                // Extract the handler from the resolved logger
-                // Since each Logger wraps ONE handler, we need to get it
-                // We'll use reflection or just re-resolve the handler
-                $channelsConfig = $this->config['channels'] ?? [];
-                if (is_array($channelsConfig) && isset($channelsConfig[$name]) && is_array($channelsConfig[$name])) {
-                    $driver = $this->str($channelsConfig[$name], 'driver', 'null');
-                    $handlers[] = match ($driver) {
-                        'single', 'stream' => $this->createStreamHandler($channelsConfig[$name]),
-                        'daily'            => $this->createRotatingHandler($channelsConfig[$name]),
-                        'syslog'           => $this->createSyslogHandler($channelsConfig[$name]),
-                        'errorlog'         => $this->createErrorLogHandler($channelsConfig[$name]),
-                        'console'          => $this->createConsoleHandler($channelsConfig[$name]),
-                        'null'             => new NullHandler(),
-                        default            => new NullHandler(),
-                    };
-                }
+            if (is_string($name) && is_array($channelsConfig) && isset($channelsConfig[$name]) && is_array($channelsConfig[$name])) {
+                $handlers[] = $this->createHandlerFromConfig($channelsConfig[$name]);
             }
         }
 
@@ -388,10 +374,11 @@ final class LogManager
         foreach ($processorsConfig as $item) {
             $className = is_string($item) ? $item : ($item['class'] ?? null);
             if ($className !== null && is_string($className) && class_exists($className)) {
-                $instance = new $className();
-                if ($instance instanceof ProcessorInterface) {
-                    $processors[] = $instance;
+                if (!is_subclass_of($className, ProcessorInterface::class)) {
+                    continue;
                 }
+                $instance = new $className();
+                $processors[] = $instance;
             }
         }
 

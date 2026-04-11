@@ -32,12 +32,18 @@ final class BufferHandler implements HandlerInterface
      * @param HandlerInterface $handler        The inner handler to flush to.
      * @param int              $bufferLimit    Max records to buffer (0 = unlimited).
      * @param bool             $flushOnOverflow Flush when limit is reached vs. discard.
+     * @param bool             $flushOnShutdown Auto-flush remaining records on PHP shutdown.
      */
     public function __construct(
         private readonly HandlerInterface $handler,
         private readonly int             $bufferLimit    = 0,
         private readonly bool            $flushOnOverflow = true,
-    ) {}
+        bool                             $flushOnShutdown = true,
+    ) {
+        if ($flushOnShutdown) {
+            register_shutdown_function($this->flush(...));
+        }
+    }
 
     public function handle(LogRecord $record): bool
     {

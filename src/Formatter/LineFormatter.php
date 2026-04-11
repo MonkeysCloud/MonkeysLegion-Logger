@@ -34,23 +34,26 @@ final class LineFormatter implements FormatterInterface
 
     public function format(LogRecord $record): string
     {
-        $output = $this->format;
-
         $datetime = \DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $record->timestamp));
         $dateStr  = $datetime !== false
             ? $datetime->format($this->dateFormat)
             : date($this->dateFormat);
 
-        $output = str_replace('{datetime}', $dateStr, $output);
-        $output = str_replace('{channel}', $record->channel, $output);
-        $output = str_replace('{level}', $record->level->label(), $output);
-        $output = str_replace('{message}', $this->interpolateMessage($record->message, $record->context), $output);
-
         $contextStr = $record->context !== [] ? $this->stringify($record->context) : '';
         $extraStr   = $record->extra !== [] ? $this->stringify($record->extra) : '';
 
-        $output = str_replace('{context}', $contextStr, $output);
-        $output = str_replace('{extra}', $extraStr, $output);
+        $output = str_replace(
+            ['{datetime}', '{channel}', '{level}', '{message}', '{context}', '{extra}'],
+            [
+                $dateStr,
+                $record->channel,
+                $record->level->label(),
+                $this->interpolateMessage($record->message, $record->context),
+                $contextStr,
+                $extraStr,
+            ],
+            $this->format,
+        );
 
         // Clean up trailing whitespace from empty placeholders
         $output = rtrim($output);

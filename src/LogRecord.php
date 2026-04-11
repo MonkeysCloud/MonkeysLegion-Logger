@@ -46,10 +46,15 @@ final class LogRecord
     }
 
     /**
-     * ISO-8601 timestamp string.
+     * ISO-8601 timestamp string with microsecond precision.
      */
     public string $datetime {
-        get => date('Y-m-d\TH:i:s.uP', (int) $this->timestamp);
+        get {
+            $dt = \DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $this->timestamp));
+            return $dt !== false
+                ? $dt->format('Y-m-d\TH:i:s.uP')
+                : date('Y-m-d\TH:i:sP', (int) $this->timestamp);
+        }
     }
 
     /**
