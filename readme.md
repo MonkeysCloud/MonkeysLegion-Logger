@@ -204,6 +204,22 @@ $level->syslogSeverity(); // LOG_ERR
 LogLevel::fromPsr3('fatal'); // LogLevel::Critical
 ```
 
+## Changelog
+
+### 2.0.0 — Complete Rebuild
+
+**BREAKING CHANGE**: Full API redesign. All v1 classes removed.
+
+- **Architecture**: Replaced Monolog-dependent design with native, zero-dependency Handler/Formatter/Processor architecture
+- **Core Types**: `LogLevel` backed enum, immutable `LogRecord` VO, `LogMetrics` VO
+- **13 Handlers**: Stream, RotatingFile, Syslog, ErrorLog, Console, Null, Buffer, FingersCrossed, Deduplication, Group, Sampling
+- **2 Formatters**: LineFormatter (template-based), JsonFormatter (structured JSON Lines)
+- **7 Processors**: UID, Memory, Introspection, Timestamp, Redact, Environment
+- **Novel Features**: Probabilistic sampling, sensitive data redaction, context stacking, real-time log metrics
+- **PHP 8.4**: Property hooks, asymmetric visibility, backed enums, match expressions
+- **DI-First**: `LogManager` with config-driven channel resolution and custom driver extension
+- **Tests**: 96 tests, 171 assertions
+
 ## Requirements
 
 - PHP 8.4+
