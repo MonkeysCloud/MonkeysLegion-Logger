@@ -1407,7 +1407,8 @@ final class LoggerV2Test extends TestCase
             ],
         ]);
 
-        $logger = $manager->channel();
+        // Suppress the E_USER_NOTICE triggered for invalid processor class
+        $logger = @$manager->channel();
         $logger->info('Should work without the invalid processor');
         $logger->close();
 

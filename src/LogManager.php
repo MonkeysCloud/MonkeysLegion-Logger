@@ -375,6 +375,10 @@ final class LogManager
             $className = is_string($item) ? $item : ($item['class'] ?? null);
             if ($className !== null && is_string($className) && class_exists($className)) {
                 if (!is_subclass_of($className, ProcessorInterface::class)) {
+                    trigger_error(
+                        "Logger processor '{$className}' does not implement ProcessorInterface, skipping.",
+                        E_USER_NOTICE,
+                    );
                     continue;
                 }
                 $instance = new $className();

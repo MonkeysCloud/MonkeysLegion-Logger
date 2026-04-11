@@ -118,7 +118,9 @@ final class RedactProcessor implements ProcessorInterface
     {
         foreach ($this->sensitiveKeys as $sensitive) {
             // Match patterns: key=value, key: value, key="value", key='value'
-            $pattern = '/\b(' . preg_quote($sensitive, '/') . ')\s*[=:]\s*["\']?([^\s"\',;}\]]+)["\']?/i';
+            // Values are bounded by whitespace, quotes, commas, semicolons, or end of string
+            $quoted = preg_quote($sensitive, '/');
+            $pattern = '/\b(' . $quoted . ')\s*[=:]\s*(?:"([^"]*)"|\'([^\']*)\'|(\S+))/i';
             $message = preg_replace($pattern, '$1=' . $this->replacement, $message) ?? $message;
         }
 

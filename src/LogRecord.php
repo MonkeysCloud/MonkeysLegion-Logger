@@ -24,6 +24,9 @@ final class LogRecord
 {
     public private(set) float $timestamp;
 
+    /** @var string|null Cached ISO-8601 datetime string */
+    private ?string $datetimeCache = null;
+
     public function __construct(
         public private(set) LogLevel $level,
         public private(set) string   $message,
@@ -50,10 +53,14 @@ final class LogRecord
      */
     public string $datetime {
         get {
+            if ($this->datetimeCache !== null) {
+                return $this->datetimeCache;
+            }
             $dt = \DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $this->timestamp));
-            return $dt !== false
+            $this->datetimeCache = $dt !== false
                 ? $dt->format('Y-m-d\TH:i:s.uP')
                 : date('Y-m-d\TH:i:sP', (int) $this->timestamp);
+            return $this->datetimeCache;
         }
     }
 
