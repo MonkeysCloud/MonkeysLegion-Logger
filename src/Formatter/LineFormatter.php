@@ -1,85 +1,99 @@
 <?php
 
-namespace MonkeysLegion\Logger\Formatter;
-
-use MonkeysLegion\Logger\Contracts\FormatterInterface;
-use Stringable;
+declare(strict_types=1);
 
 /**
- * Human-readable single-line formatter with PSR-3 placeholder interpolation.
+ * MonkeysLegion Logger v2
  *
- * Supported tokens: {timestamp}, {env}, {level}, {channel}, {message}, {context}, {extra}
+ * @package   MonkeysLegion\Logger
+ * @author    MonkeysCloud <jorge@monkeyscloud.com>
+ * @license   MIT
+ *
+ * @requires  PHP 8.4
  */
-class LineFormatter implements FormatterInterface
+
+namespace MonkeysLegion\Logger\Formatter;
+
+use MonkeysLegion\Logger\LogRecord;
+
+/**
+ * Template-based line formatter.
+ *
+ * Placeholders: {datetime}, {channel}, {level}, {message}, {context}, {extra}
+ */
+final class LineFormatter implements FormatterInterface
 {
-    private string $format;
-    private string $dateFormat;
+    private const string DEFAULT_FORMAT = '[{datetime}] [{channel}] {level}: {message} {context} {extra}';
+    private const string DEFAULT_DATE_FORMAT = 'Y-m-d H:i:s.u';
 
     public function __construct(
-        string $format = '[{timestamp}] [{channel}.{env}] {level}: {message} {context}',
-        string $dateFormat = 'Y-m-d\TH:i:s.uP',
-    ) {
-        $this->format     = $format;
-        $this->dateFormat = $dateFormat;
-    }
+        private readonly string $format     = self::DEFAULT_FORMAT,
+        private readonly string $dateFormat = self::DEFAULT_DATE_FORMAT,
+        private readonly bool   $allowInlineLineBreaks = false,
+    ) {}
 
-    public function format(
-        string          $level,
-        string|Stringable $message,
-        array           $context = [],
-        array           $extra = [],
-        string          $channel = 'app',
-        string          $env = 'dev',
-    ): string {
-        $timestamp = (new \DateTimeImmutable())->format($this->dateFormat);
+    public function format(LogRecord $record): string
+    {
+        $datetime = \DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $record->timestamp));
+        $dateStr  = $datetime !== false
+            ? $datetime->format($this->dateFormat)
+            : date($this->dateFormat);
 
-        // PSR-3 message interpolation: replace {key} with context values
-        $interpolated = $this->interpolate((string) $message, $context);
+        $contextStr = $record->context !== [] ? $this->stringify($record->context) : '';
+        $extraStr   = $record->extra !== [] ? $this->stringify($record->extra) : '';
 
-        $contextJson = !empty($context) ? json_encode($context, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : '';
-        $extraJson   = !empty($extra)   ? json_encode($extra,   JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : '';
-
-        return str_replace(
-            ['{timestamp}', '{env}', '{level}', '{channel}', '{message}', '{context}', '{extra}'],
-            [$timestamp, $env, strtoupper($level), $channel, $interpolated, is_string($contextJson) ? $contextJson : '', is_string($extraJson) ? $extraJson : ''],
+        $output = str_replace(
+            ['{datetime}', '{channel}', '{level}', '{message}', '{context}', '{extra}'],
+            [
+                $dateStr,
+                $record->channel,
+                $record->level->label(),
+                $this->interpolateMessage($record->message, $record->context),
+                $contextStr,
+                $extraStr,
+            ],
             $this->format,
         );
+
+        // Clean up trailing whitespace from empty placeholders
+        $output = rtrim($output);
+
+        if (!$this->allowInlineLineBreaks) {
+            $output = str_replace(["\r\n", "\r", "\n"], ' ', $output);
+        }
+
+        return $output;
+    }
+
+    public function formatBatch(array $records): string
+    {
+        $lines = [];
+        foreach ($records as $record) {
+            $lines[] = $this->format($record);
+        }
+        return implode(PHP_EOL, $lines);
     }
 
     /**
-     * PSR-3 compliant message interpolation.
-     *
-     * Replaces `{key}` placeholders in the message with values from context.
-     *
-     * @param array<string|int, mixed> $context
+     * PSR-3 placeholder interpolation: {key} → value.
      */
-    private function interpolate(string $message, array $context): string
+    private function interpolateMessage(string $message, array $context): string
     {
-        if (!str_contains($message, '{')) {
-            return $message;
-        }
-
         $replacements = [];
         foreach ($context as $key => $value) {
-            if (!is_string($key)) {
-                continue;
-            }
-            $placeholder = '{' . $key . '}';
-            if (!str_contains($message, $placeholder)) {
-                continue;
-            }
-            if ($value instanceof \DateTimeInterface) {
-                $replacements[$placeholder] = $value->format(\DateTimeInterface::RFC3339);
-            } elseif ($value instanceof Stringable) {
-                $replacements[$placeholder] = (string) $value;
-            } elseif (is_scalar($value) || $value === null) {
-                $replacements[$placeholder] = (string) $value;
-            } else {
-                $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-                $replacements[$placeholder] = is_string($encoded) ? $encoded : '[unserializable]';
+            if (is_string($key) && (is_scalar($value) || $value instanceof \Stringable)) {
+                $replacements['{' . $key . '}'] = (string) $value;
             }
         }
 
         return strtr($message, $replacements);
+    }
+
+    /**
+     * Convert array to a compact string representation.
+     */
+    private function stringify(array $data): string
+    {
+        return json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]';
     }
 }

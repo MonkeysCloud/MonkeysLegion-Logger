@@ -1,74 +1,93 @@
 <?php
 
-namespace MonkeysLegion\Logger\Processor;
-
-use MonkeysLegion\Logger\Contracts\ProcessorInterface;
+declare(strict_types=1);
 
 /**
- * Adds call-site information (file, line, class, function) to the log record.
+ * MonkeysLegion Logger v2
  *
- * Useful for quickly locating the source of a log entry, especially
- * when debugging 500 errors in controllers.
+ * @package   MonkeysLegion\Logger
+ * @author    MonkeysCloud <jorge@monkeyscloud.com>
+ * @license   MIT
+ *
+ * @requires  PHP 8.4
  */
-class IntrospectionProcessor implements ProcessorInterface
-{
-    /** @var int Number of stack frames to skip (adjust if wrapped in more layers) */
-    private int $skipFrames;
 
-    /** @var list<string> Classes whose frames should be skipped */
-    private array $skipClasses;
+namespace MonkeysLegion\Logger\Processor;
+
+use MonkeysLegion\Logger\LogRecord;
+
+/**
+ * Adds the call site (file, line, class, function) of the log invocation.
+ */
+final class IntrospectionProcessor implements ProcessorInterface
+{
+    /** @var list<string> Classes to skip in backtrace */
+    private readonly array $skipClasses;
 
     /**
-     * @param list<string> $skipClasses
+     * @param int          $skipStackFrames Additional frames to skip.
+     * @param list<string> $skipClasses     Fully-qualified class names to skip.
      */
-    public function __construct(int $skipFrames = 0, array $skipClasses = [])
-    {
-        $this->skipFrames  = $skipFrames;
-        $this->skipClasses = $skipClasses;
+    public function __construct(
+        private readonly int $skipStackFrames = 0,
+        array $skipClasses = [],
+    ) {
+        $this->skipClasses = [
+            'MonkeysLegion\Logger\\Processor\\IntrospectionProcessor',
+            'MonkeysLegion\Logger\\Logger',
+            'MonkeysLegion\Logger\\Handler\\AbstractHandler',
+            ...$skipClasses,
+        ];
     }
 
-    public function __invoke(array $record): array
+    public function __invoke(LogRecord $record): LogRecord
     {
-        $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 20);
+        $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
 
-        // Skip internal logger frames
-        $skipPrefixes = array_merge(
-            ['MonkeysLegion\\Logger\\'],
-            $this->skipClasses,
-        );
+        $frame = $this->findCallerFrame($trace);
 
-        $i = 0;
+        return $record->withExtra([
+            'file'     => $frame['file'] ?? 'unknown',
+            'line'     => $frame['line'] ?? 0,
+            'class'    => $frame['class'] ?? '',
+            'function' => $frame['function'] ?? '',
+        ]);
+    }
+
+    /**
+     * Walk the stack trace and find the first frame not from the logger.
+     *
+     * @param list<array<string, mixed>> $trace
+     * @return array<string, mixed>
+     */
+    private function findCallerFrame(array $trace): array
+    {
+        $skip = $this->skipStackFrames;
+
         foreach ($trace as $frame) {
             $class = $frame['class'] ?? '';
 
-            $isInternal = false;
-            foreach ($skipPrefixes as $prefix) {
-                if (str_starts_with($class, $prefix)) {
-                    $isInternal = true;
+            // Skip logger internals
+            $isSkipped = false;
+            foreach ($this->skipClasses as $skipClass) {
+                if ($class === $skipClass || str_starts_with($class, $skipClass . '\\')) {
+                    $isSkipped = true;
                     break;
                 }
             }
 
-            if (!$isInternal) {
-                break;
+            if ($isSkipped) {
+                continue;
             }
-            $i++;
+
+            if ($skip > 0) {
+                $skip--;
+                continue;
+            }
+
+            return $frame;
         }
 
-        $i += $this->skipFrames;
-
-        $callerFrame = $trace[$i] ?? [];
-        $fileFrame   = $trace[$i - 1] ?? $trace[$i] ?? [];
-
-        if (!isset($record['extra']) || !is_array($record['extra'])) {
-            $record['extra'] = [];
-        }
-
-        $record['extra']['file']     = $fileFrame['file'] ?? 'unknown';
-        $record['extra']['line']     = $fileFrame['line'] ?? 0;
-        $record['extra']['class']    = $callerFrame['class'] ?? '';
-        $record['extra']['function'] = $callerFrame['function'] ?? '';
-
-        return $record;
+        return $trace[0] ?? [];
     }
 }

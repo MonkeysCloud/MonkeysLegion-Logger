@@ -1,57 +1,41 @@
 <?php
 
-namespace MonkeysLegion\Logger\Processor;
-
-use MonkeysLegion\Logger\Contracts\ProcessorInterface;
+declare(strict_types=1);
 
 /**
- * Generates a unique ID per request/process for log correlation.
+ * MonkeysLegion Logger v2
  *
- * All log entries within the same request will share the same UID,
- * making it easy to trace a single request across multiple log lines.
+ * @package   MonkeysLegion\Logger
+ * @author    MonkeysCloud <jorge@monkeyscloud.com>
+ * @license   MIT
+ *
+ * @requires  PHP 8.4
  */
-class UidProcessor implements ProcessorInterface
+
+namespace MonkeysLegion\Logger\Processor;
+
+use MonkeysLegion\Logger\LogRecord;
+
+/**
+ * Adds a unique request ID to every log record for correlation.
+ */
+final class UidProcessor implements ProcessorInterface
 {
-    private string $uid;
-    private int $length;
+    private readonly string $uid;
 
-    public function __construct(int $length = 8)
+    public function __construct(int $length = 16)
     {
-        $this->length = max(4, min(32, $length));
-        $this->uid    = $this->generateUid();
+        $length    = max(4, min(32, $length));
+        $this->uid = substr(bin2hex(random_bytes((int) ceil($length / 2))), 0, $length);
     }
 
-    public function __invoke(array $record): array
+    public function __invoke(LogRecord $record): LogRecord
     {
-        if (!isset($record['extra']) || !is_array($record['extra'])) {
-            $record['extra'] = [];
-        }
-
-        $record['extra']['uid'] = $this->uid;
-
-        return $record;
+        return $record->withExtra(['uid' => $this->uid]);
     }
 
-    /**
-     * Get the current UID value.
-     */
     public function getUid(): string
     {
         return $this->uid;
-    }
-
-    /**
-     * Reset the UID (useful for worker processes handling multiple requests).
-     */
-    public function reset(): void
-    {
-        $this->uid = $this->generateUid();
-    }
-
-    private function generateUid(): string
-    {
-        /** @var int<1, max> $bytes */
-        $bytes = max(1, (int) ceil($this->length / 2));
-        return substr(bin2hex(random_bytes($bytes)), 0, $this->length);
     }
 }

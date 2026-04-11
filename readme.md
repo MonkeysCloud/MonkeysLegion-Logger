@@ -1,23 +1,23 @@
-# MonkeysLegion Log
+# MonkeysLegion Logger v2
 
-A flexible, PSR-3 compliant PHP logging library with environment-aware logging, multiple drivers, and extensive configuration options.
-
-[![PHP Version](https://img.shields.io/badge/php-%3E%3D8.4-blue.svg)](https://php.net)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+High-performance, **zero-dependency** PSR-3 logger for the MonkeysLegion PHP framework. Built natively in PHP 8.4 with no Monolog dependency.
 
 ## Features
 
-- 🎯 **PSR-3 Compliant** - Implements PSR-3 LoggerInterface
-- 🌍 **Environment-Aware Logging** - Smart logging based on environment
-- 🔌 **Multiple Drivers** - File, Console, Syslog, Error Log, Null, and Stack
-- 🎨 **Colorized Console Output** - Beautiful colored terminal logs
-- 📊 **Log Level Filtering** - Control what gets logged
-- 🎭 **Custom Formatting** - Flexible message formatting
-- 📚 **Stack Logger** - Combine multiple loggers
-- 📅 **Daily Rotation** - Automatic date-based log file rotation
-- 🔄 **Circular Dependency Detection** - Prevents infinite loops
-- 🧪 **Fully Tested** - Comprehensive test coverage
-- 💪 **Type-Safe** - Full PHPStan level max compliance
+| Feature | Status |
+|---|---|
+| **PSR-3 Compliant** | ✅ Full `Psr\Log\LoggerInterface` |
+| **Zero External Dependencies** | ✅ Only `psr/log` interface |
+| **11 Handlers** | Stream, Rotating, Syslog, ErrorLog, Console, Null, Buffer, FingersCrossed, Deduplication, Group, Sampling |
+| **2 Formatters** | Line (template), JSON (structured) |
+| **6 Processors** | UID, Memory, Introspection, Timestamp, Redact, Environment |
+| **PHP 8.4 Features** | Property hooks, asymmetric visibility, backed enum, match expressions |
+| **Context Stacking** | `pushContext()` / `popContext()` for scoped context |
+| **Log Metrics** | Real-time per-level counters with `$errorRate` |
+| **Sensitive Data Redaction** | Automatic GDPR/PCI-safe redaction |
+| **Probabilistic Sampling** | Sample a % of debug logs in production |
+| **FingersCrossed (Black Box)** | Buffer until error, then flush full context |
+| **Deduplication** | Suppress repeated log entries |
 
 ## Installation
 
@@ -28,574 +28,203 @@ composer require monkeyscloud/monkeyslegion-logger
 ## Quick Start
 
 ```php
-use MonkeysLegion\Logger\Factory\LoggerFactory;
+use MonkeysLegion\Logger\Logger;
+use MonkeysLegion\Logger\Handler\StreamHandler;
+use MonkeysLegion\Logger\LogLevel;
 
-// Load configuration
-$config = require 'config/logging.php';
+// Create a logger with a file handler
+$logger = new Logger(
+    handlers: [new StreamHandler('logs/app.log', LogLevel::Debug)],
+    channelName: 'app',
+);
 
-// Create logger factory
-$factory = new LoggerFactory($config, 'production');
+$logger->info('User {name} logged in', ['name' => 'Jorge']);
+$logger->error('Payment failed', ['order_id' => 42]);
 
-// Get default logger
-$logger = $factory->make();
-
-// Start logging
-$logger->info('Application started', ['user_id' => 123]);
-$logger->error('Database connection failed', ['error' => $e->getMessage()]);
+$logger->close();
 ```
 
-## Configuration
-
-Create a configuration file (e.g., `config/logging.php`):
+## Using the LogManager
 
 ```php
-<?php
+use MonkeysLegion\Logger\LogManager;
 
-return [
-    'default' => $_ENV['LOG_CHANNEL'] ?? 'stack',
-
+$manager = new LogManager([
+    'default' => 'stack',
     'channels' => [
         'stack' => [
             'driver' => 'stack',
             'channels' => ['daily', 'console'],
         ],
-
-        'single' => [
-            'driver' => 'file',
-            'path' => 'logs/app.log',
-            'level' => 'debug',
-        ],
-
         'daily' => [
-            'driver' => 'file',
+            'driver' => 'daily',
             'path' => 'logs/app.log',
-            'daily' => true,  // Enable daily rotation
-            'date_format' => 'Y-m-d',  // Optional, defaults to Y-m-d
             'level' => 'debug',
-            'format' => '[{timestamp}] [{env}] {level}: {message} {context}',
+            'max_files' => 14,
         ],
-
         'console' => [
             'driver' => 'console',
-            'level' => 'debug',
-            'colorize' => true,
-            'format' => '[{env}] {level}: {message} {context}',
-        ],
-
-        'syslog' => [
-            'driver' => 'syslog',
             'level' => 'warning',
-            'ident' => 'my-app',
-            'facility' => LOG_USER,
-        ],
-
-        'errorlog' => [
-            'driver' => 'errorlog',
-            'level' => 'error',
-            'message_type' => 0,
-        ],
-
-        'null' => [
-            'driver' => 'null',
-        ],
-    ],
-];
-```
-
-## Available Drivers
-
-### File Logger
-
-Logs to files with optional date-based rotation.
-
-**Single File (No Rotation):**
-```php
-'single' => [
-    'driver' => 'file',
-    'path' => 'logs/app.log',
-    'level' => 'debug',
-    'format' => '[{timestamp}] {level}: {message} {context}',
-]
-```
-
-**Daily Rotation:**
-```php
-'daily' => [
-    'driver' => 'file',
-    'path' => 'logs/app.log',
-    'daily' => true,  // Enable daily rotation
-    'date_format' => 'Y-m-d',  // Optional, defaults to Y-m-d
-    'level' => 'debug',
-    'format' => '[{timestamp}] [{env}] {level}: {message} {context}',
-]
-```
-
-When daily rotation is enabled:
-- `logs/app.log` → `logs/app-2024-01-15.log`
-- `logs/errors.log` → `logs/errors-2024-01-15.log`
-- `logs/debug.txt` → `logs/debug-2024-01-15.txt`
-
-The date is automatically inserted before the file extension!
-
-### Console Logger
-
-Outputs to console with optional colorization.
-
-```php
-'console' => [
-    'driver' => 'console',
-    'level' => 'debug',
-    'colorize' => true,
-    'format' => '[{env}] {level}: {message}',
-]
-```
-
-**Color Scheme:**
-- 🔴 **Emergency/Alert/Critical** - Bold Red
-- 🔴 **Error** - Red
-- 🟡 **Warning** - Yellow
-- 🔵 **Notice** - Cyan
-- 🟢 **Info** - Green
-- ⚪ **Debug** - White
-
-### Syslog Logger
-
-Sends logs to system logger.
-
-```php
-'syslog' => [
-    'driver' => 'syslog',
-    'level' => 'warning',
-    'ident' => 'my-application',
-    'facility' => LOG_USER,
-]
-```
-
-### Error Log Logger
-
-Uses PHP's native `error_log()` function.
-
-```php
-'errorlog' => [
-    'driver' => 'errorlog',
-    'level' => 'error',
-    'message_type' => 0, // 0=system, 1=email, 3=file, 4=SAPI
-    'destination' => null, // Required for types 1 and 3
-]
-```
-
-### Null Logger
-
-Discards all log messages (useful for testing).
-
-```php
-'null' => [
-    'driver' => 'null',
-]
-```
-
-### Stack Logger
-
-Combines multiple loggers to write to multiple destinations.
-
-```php
-'stack' => [
-    'driver' => 'stack',
-    'channels' => ['daily', 'console', 'syslog'],
-]
-```
-
-## Usage Examples
-
-### Basic Logging
-
-```php
-use MonkeysLegion\Logger\Factory\LoggerFactory;
-
-$factory = new LoggerFactory($config);
-$logger = $factory->make('daily');
-
-// PSR-3 log levels
-$logger->emergency('System is down!');
-$logger->alert('Database is unavailable');
-$logger->critical('Application crash');
-$logger->error('User registration failed');
-$logger->warning('Disk space low');
-$logger->notice('User logged in');
-$logger->info('Email sent successfully');
-$logger->debug('Processing request', ['data' => $requestData]);
-```
-
-### Daily Rotation Example
-
-```php
-$config = [
-    'channels' => [
-        'daily' => [
-            'driver' => 'file',
-            'path' => 'logs/app.log',
-            'daily' => true,  // Enable rotation
-        ],
-        'errors_daily' => [
-            'driver' => 'file',
-            'path' => 'logs/errors.log',
-            'daily' => true,
-            'date_format' => 'Y-m-d',
-            'level' => 'error',
-        ],
-    ],
-];
-
-$factory = new LoggerFactory($config);
-$logger = $factory->make('daily');
-
-$logger->info('This logs to logs/app-2024-01-15.log');
-
-$errorLogger = $factory->make('errors_daily');
-$errorLogger->error('This logs to logs/errors-2024-01-15.log');
-```
-
-### Environment-Aware Smart Logging
-
-The `smartLog()` method automatically adjusts log levels based on environment:
-
-```php
-// Production: logs as INFO
-// Staging: logs as NOTICE
-// Testing: logs as WARNING
-// Development: logs as DEBUG
-$logger->smartLog('Processing payment', ['amount' => 99.99]);
-```
-
-### Contextual Logging
-
-```php
-$logger->info('User action', [
-    'user_id' => 42,
-    'action' => 'purchase',
-    'amount' => 99.99,
-    'timestamp' => time(),
-]);
-
-// Output: [2024-01-15 10:30:45] [production] INFO: User action {"user_id":42,"action":"purchase","amount":99.99,"timestamp":1705315845}
-```
-
-### Using Different Channels
-
-```php
-$factory = new LoggerFactory($config);
-
-// Production logging with daily rotation
-$productionLogger = $factory->make('stack');
-$productionLogger->info('Application started');
-
-// Debug logging to daily file
-$debugLogger = $factory->make('daily');
-$debugLogger->debug('Debugging info', ['vars' => $debug]);
-
-// Emergency logging
-$emergencyLogger = $factory->make('syslog');
-$emergencyLogger->emergency('Critical system failure');
-```
-
-### Custom Formatting
-
-Format tokens:
-- `{timestamp}` - Current date/time
-- `{env}` - Environment name
-- `{level}` - Log level (uppercase)
-- `{message}` - Log message
-- `{context}` - JSON-encoded context
-
-```php
-'custom' => [
-    'driver' => 'file',
-    'path' => 'logs/custom.log',
-    'format' => '{timestamp}|{level}|{message}',
-]
-
-// Output: 2024-01-15 10:30:45|INFO|User logged in
-```
-
-### Log Level Filtering
-
-Only logs at or above the specified level are written:
-
-```php
-'production' => [
-    'driver' => 'file',
-    'path' => 'logs/production.log',
-    'daily' => true,
-    'level' => 'warning', // Only warning, error, critical, alert, emergency
-]
-
-$logger->debug('Debug info');    // Not logged
-$logger->info('Info message');   // Not logged
-$logger->warning('Warning!');    // Logged ✓ to logs/production-2024-01-15.log
-$logger->error('Error occurred'); // Logged ✓ to logs/production-2024-01-15.log
-```
-
-**Log Level Hierarchy:**
-```
-DEBUG < INFO < NOTICE < WARNING < ERROR < CRITICAL < ALERT < EMERGENCY
-```
-
-## Advanced Usage
-
-### Factory with Environment
-
-```php
-// Automatically uses APP_ENV from environment
-$factory = new LoggerFactory($config);
-
-// Or explicitly set environment
-$factory = new LoggerFactory($config, 'production');
-$factory = new LoggerFactory($config, 'development');
-```
-
-### Multiple Loggers with Daily Rotation
-
-```php
-$config = [
-    'channels' => [
-        'app' => [
-            'driver' => 'file',
-            'path' => 'logs/app.log',
-            'daily' => true,
-        ],
-        'errors' => [
-            'driver' => 'file',
-            'path' => 'logs/errors.log',
-            'daily' => true,
-            'level' => 'error',
-        ],
-        'audit' => [
-            'driver' => 'file',
-            'path' => 'logs/audit.log',
-            'daily' => true,
-            'date_format' => 'Y-m-d',
-        ],
-    ],
-];
-
-$appLogger = $factory->make('app');
-$errorLogger = $factory->make('errors');
-$auditLogger = $factory->make('audit');
-
-try {
-    // Your code
-} catch (\Exception $e) {
-    $errorLogger->error('Exception caught', [
-        'exception' => $e->getMessage(),
-        'trace' => $e->getTraceAsString(),
-    ]);
-}
-
-$auditLogger->info('User action', ['user_id' => $userId, 'action' => 'login']);
-$appLogger->debug('Request details', ['request' => $_REQUEST]);
-
-// This creates:
-// - logs/app-2024-01-15.log
-// - logs/errors-2024-01-15.log (only errors and above)
-// - logs/audit-2024-01-15.log
-```
-
-### Testing with Null Logger
-
-```php
-class UserService
-{
-    public function __construct(
-        private MonkeysLoggerInterface $logger
-    ) {}
-}
-
-// Production
-$service = new UserService($factory->make('stack'));
-
-// Testing - no actual logging
-$service = new UserService($factory->make('null'));
-```
-
-## Environment Configuration
-
-```bash
-# .env file
-LOG_CHANNEL=stack
-LOG_LEVEL=debug
-APP_ENV=production
-APP_NAME=my-application
-```
-
-## Best Practices
-
-### 1. Use Appropriate Log Levels
-
-```php
-// ❌ Bad
-$logger->info('Database connection failed');
-
-// ✅ Good
-$logger->error('Database connection failed', [
-    'host' => $dbHost,
-    'error' => $e->getMessage(),
-]);
-```
-
-### 2. Add Context
-
-```php
-// ❌ Bad
-$logger->error('Payment failed');
-
-// ✅ Good
-$logger->error('Payment failed', [
-    'user_id' => $userId,
-    'amount' => $amount,
-    'payment_method' => $method,
-    'error_code' => $errorCode,
-]);
-```
-
-### 3. Use Daily Rotation for Production
-
-```php
-// ✅ Good for production
-'production' => [
-    'driver' => 'file',
-    'path' => 'logs/app.log',
-    'daily' => true,  // New file each day
-    'level' => 'warning',
-]
-
-// ❌ Avoid single file in production (grows indefinitely)
-'production' => [
-    'driver' => 'file',
-    'path' => 'logs/app.log',
-    'daily' => false,
-]
-```
-
-### 4. Use smartLog() for General Flow
-
-```php
-// Automatically adjusts based on environment
-$logger->smartLog('Processing order', ['order_id' => $orderId]);
-```
-
-### 5. Configure Per Environment
-
-```php
-// config/logging-production.php
-return [
-    'default' => 'stack',
-    'channels' => [
-        'stack' => [
-            'driver' => 'stack',
-            'channels' => ['syslog', 'daily'],
-        ],
-        'daily' => [
-            'driver' => 'file',
-            'path' => 'logs/app.log',
-            'daily' => true,
-            'level' => 'warning',  // Only warnings and above
-        ],
-    ],
-];
-
-// config/logging-development.php
-return [
-    'default' => 'console',
-    'channels' => [
-        'console' => [
-            'driver' => 'console',
-            'level' => 'debug',  // Everything in development
             'colorize' => true,
         ],
     ],
-];
+]);
+
+$logger = $manager->channel(); // default = stack
+$logger->info('Application started');
+
+// Switch channels
+$apiLogger = $manager->channel('daily');
+$apiLogger->error('API timeout');
 ```
 
-## Testing
+## Handlers
 
-Run the test suite:
+### StreamHandler
+Writes to files or PHP streams with `LOCK_EX` for concurrency safety.
 
-```bash
-# Install dependencies
-composer install
-
-# Run tests
-./vendor/bin/phpunit
-
-# Run with coverage
-./vendor/bin/phpunit --coverage-html coverage
-
-# Run static analysis
-./vendor/bin/phpstan analyse
+```php
+$handler = new StreamHandler('logs/app.log', LogLevel::Warning);
 ```
 
-## Requirements
+### RotatingFileHandler
+Daily log rotation with automatic cleanup of old files.
 
-- PHP 8.1 or higher
-- PSR-3 Logger Interface
+```php
+$handler = new RotatingFileHandler('logs/app.log', maxFiles: 14);
+```
 
-## License
+### ConsoleHandler
+ANSI-colored output to stderr/stdout.
 
-MIT License - see LICENSE file for details.
+```php
+$handler = new ConsoleHandler(LogLevel::Debug, colorize: true);
+```
 
-## Contributing
+### BufferHandler
+Defers I/O by buffering records in memory. Flushes on close or overflow.
 
-Contributions are welcome! Please submit pull requests or open issues on GitHub.
+```php
+$handler = new BufferHandler($innerHandler, bufferLimit: 100);
+```
 
-## Support
+### FingersCrossedHandler
+**Black box recorder.** Buffers everything silently. When an error arrives, flushes the entire buffer — giving full debug context for production errors.
 
-For issues, questions, or suggestions, please open an issue on GitHub.
+```php
+$handler = new FingersCrossedHandler($innerHandler, LogLevel::Error);
+```
+
+### DeduplicationHandler
+Suppresses repeated identical log entries within a time window.
+
+```php
+$handler = new DeduplicationHandler($innerHandler, deduplicationWindow: 60);
+```
+
+### SamplingHandler
+**Novel.** Probabilistic sampling — logs only a percentage of non-error records.
+
+```php
+$handler = new SamplingHandler($innerHandler, sampleRate: 0.01); // 1%
+// Errors always pass through regardless of sample rate
+```
+
+### GroupHandler
+Dispatches to multiple handlers simultaneously.
+
+```php
+$handler = new GroupHandler([$fileHandler, $consoleHandler]);
+```
+
+## Processors
+
+### RedactProcessor (Novel)
+Automatically redacts sensitive fields from context data.
+
+```php
+use MonkeysLegion\Logger\Processor\RedactProcessor;
+
+$processor = new RedactProcessor();
+// Automatically redacts: password, token, api_key, secret, credit_card, ssn, etc.
+
+$logger = new Logger(
+    handlers: [$handler],
+    processors: [$processor],
+);
+
+$logger->info('Login', ['user' => 'jorge', 'password' => 'secret']);
+// Output: {"context":{"user":"jorge","password":"********"}}
+```
+
+### Other Processors
+
+```php
+use MonkeysLegion\Logger\Processor\UidProcessor;          // Request correlation ID
+use MonkeysLegion\Logger\Processor\MemoryProcessor;       // Memory usage & peak
+use MonkeysLegion\Logger\Processor\IntrospectionProcessor; // Call site (file, line)
+use MonkeysLegion\Logger\Processor\TimestampProcessor;    // Microsecond timestamps
+use MonkeysLegion\Logger\Processor\EnvironmentProcessor;  // Hostname, PHP version, SAPI
+```
+
+## Context Stacking
+
+```php
+$logger->pushContext(['request_id' => 'abc-123']);
+
+$logger->info('Processing started');  // Includes request_id
+$logger->info('Step 2 complete');     // Includes request_id
+
+$logger->popContext();
+
+$logger->info('Done'); // No request_id
+```
+
+## Log Metrics
+
+```php
+$metrics = $logger->getMetrics();
+
+echo $metrics->totalCount;   // Total log entries
+echo $metrics->errorRate;    // Ratio of errors to total (0.0–1.0)
+echo $metrics->countFor(LogLevel::Error); // Count per level
+```
+
+## LogLevel Enum
+
+```php
+use MonkeysLegion\Logger\LogLevel;
+
+$level = LogLevel::Error;
+$level->priority();       // 4
+$level->isError();        // true
+$level->label();          // 'ERROR'
+$level->syslogSeverity(); // LOG_ERR
+
+LogLevel::fromPsr3('fatal'); // LogLevel::Critical
+```
 
 ## Changelog
 
-### Version 1.2.0
+### 2.0.0 — Complete Rebuild
 
-**Formatters**
-- `LineFormatter` — PSR-3 `{placeholder}` message interpolation, microsecond-precision ISO-8601 timestamps, `{channel}` and `{extra}` tokens
-- `JsonFormatter` — Structured JSON output (one object per line) for log aggregation (ELK, Datadog, CloudWatch, Loki)
-- `FormatterInterface` — Pluggable formatter contract for custom formatters
+**BREAKING CHANGE**: Full API redesign. All v1 classes removed.
 
-**Processors**
-- `IntrospectionProcessor` — Adds call-site `file`, `line`, `class`, `function` to log records
-- `MemoryUsageProcessor` — Adds `memory_usage` and `memory_peak` to log records
-- `UidProcessor` — Generates per-request unique ID for log correlation, with `reset()` for workers
+- **Architecture**: Replaced Monolog-dependent design with native, zero-dependency Handler/Formatter/Processor architecture
+- **Core Types**: `LogLevel` backed enum, immutable `LogRecord` VO, `LogMetrics` VO
+- **13 Handlers**: Stream, RotatingFile, Syslog, ErrorLog, Console, Null, Buffer, FingersCrossed, Deduplication, Group, Sampling
+- **2 Formatters**: LineFormatter (template-based), JsonFormatter (structured JSON Lines)
+- **7 Processors**: UID, Memory, Introspection, Timestamp, Redact, Environment
+- **Novel Features**: Probabilistic sampling, sensitive data redaction, context stacking, real-time log metrics
+- **PHP 8.4**: Property hooks, asymmetric visibility, backed enums, match expressions
+- **DI-First**: `LogManager` with config-driven channel resolution and custom driver extension
+- **Tests**: 96 tests, 171 assertions
 
-**Exception Handling**
-- Automatic `Throwable` normalization in context: `['exception' => $e]` → structured array with `class`, `message`, `code`, `file:line`, `trace` (15 frames), and nested `previous`
-- `FileLogger` graceful write-failure handling with `error_log()` fallback — logging failures never crash the app
+## Requirements
 
-**New Drivers**
-- `BufferLogger` — Defers writes to a wrapped logger, with `flush()`, auto-flush on threshold, and immediate flush for `emergency()` — ideal for workers and queue consumers
+- PHP 8.4+
+- `psr/log` ^3.0
 
-**Console Logger**
-- Routes `error`, `critical`, `alert`, `emergency` to `stderr` (production best practice)
+## License
 
-**Channel Support**
-- Each logger now carries a `channel` name (visible in log output via `{channel}` token)
-- `LoggerFactory` auto-wires channel names from config key
-
-**Configuration**
-- `'formatter'` key: `'line'` or `'json'` per channel
-- `'processors'` key: array of processor class names per channel
-- `'channel'` key: override channel name per logger
-- `'buffer'` driver with `handler`, `buffer_limit`, `flush_on_overflow` options
-
-### Version 1.0.0
-- Initial release
-- PSR-3 compliant logging
-- Multiple driver support (File, Console, Syslog, ErrorLog, Null, Stack)
-- Environment-aware logging with smartLog()
-- Daily rotation support for file logger
-- Custom formatting with tokens
-- Log level filtering
-- Full test coverage
-- PHPStan level max compliance
-
----
-
-Made with ❤️ by MonkeysLegion
+MIT
