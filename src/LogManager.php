@@ -63,6 +63,10 @@ final class LogManager
 
     /**
      * Get or create a logger for the given channel.
+     *
+     * Never throws for an unconfigured channel: falls back to the default
+     * channel when configured, otherwise creates an on-demand logger writing
+     * to `php://stderr` so log output stays observable (containers/CLI).
      */
     public function channel(?string $name = null): LoggerInterface
     {
@@ -73,19 +77,15 @@ final class LogManager
         }
 
         $channelsConfig = $this->config['channels'] ?? [];
-        if (!is_array($channelsConfig) || !isset($channelsConfig[$name])) {
-            throw new \InvalidArgumentException("Logger channel '{$name}' is not configured.");
+
+        if (is_array($channelsConfig) && isset($channelsConfig[$name]) && is_array($channelsConfig[$name])) {
+            $logger = $this->resolve($name, $channelsConfig[$name]);
+            $this->channels[$name] = $logger;
+
+            return $logger;
         }
 
-        $channelConfig = $channelsConfig[$name];
-        if (!is_array($channelConfig)) {
-            throw new \InvalidArgumentException("Invalid configuration for channel '{$name}'.");
-        }
-
-        $logger = $this->resolve($name, $channelConfig);
-        $this->channels[$name] = $logger;
-
-        return $logger;
+        return $this->resolveFallback($name);
     }
 
     /**
@@ -145,6 +145,40 @@ final class LogManager
     }
 
     // ── Resolution ────────────────────────────────────────────
+
+    /**
+     * Resolve a channel that is not (or only partially) configured.
+     *
+     * Falls back to the configured default channel when available; otherwise
+     * creates an on-demand logger writing to `php://stderr`. Both results are
+     * cached so repeated lookups return the same instance.
+     */
+    private function resolveFallback(string $requestedName): LoggerInterface
+    {
+        $defaultName     = $this->_defaultChannel;
+        $channelsConfig  = $this->config['channels'] ?? [];
+
+        if ($requestedName !== $defaultName
+            && is_array($channelsConfig)
+            && isset($channelsConfig[$defaultName])
+            && is_array($channelsConfig[$defaultName])
+        ) {
+            if (!isset($this->channels[$defaultName])) {
+                $this->channels[$defaultName] = $this->resolve($defaultName, $channelsConfig[$defaultName]);
+            }
+
+            return $this->channels[$defaultName];
+        }
+
+        if (!isset($this->channels[$requestedName])) {
+            $this->channels[$requestedName] = new Logger(
+                handlers:    [new StreamHandler('php://stderr', LogLevel::Debug, useLocking: false)],
+                channelName: $requestedName,
+            );
+        }
+
+        return $this->channels[$requestedName];
+    }
 
     /**
      * @param array<string, mixed> $config

@@ -1089,9 +1089,46 @@ final class LoggerV2Test extends TestCase
 
     public function testLogManagerUnknownChannel(): void
     {
+        // No channels configured at all — must not throw; creates on-demand logger.
         $manager = new LogManager(['channels' => []]);
-        $this->expectException(\InvalidArgumentException::class);
-        $manager->channel('nope');
+        $logger  = $manager->channel('nope');
+
+        $this->assertInstanceOf(LoggerInterface::class, $logger);
+        $this->assertSame('nope', $logger->channel());
+    }
+
+    public function testLogManagerFallsBackToDefaultChannel(): void
+    {
+        $manager = new LogManager([
+            'default'  => 'fallback',
+            'channels' => [
+                'fallback' => ['driver' => 'null'],
+            ],
+        ]);
+
+        $logger = $manager->channel('nope');
+
+        $this->assertInstanceOf(LoggerInterface::class, $logger);
+        $this->assertSame('fallback', $logger->channel()); // falls back to default
+        $this->assertSame($manager->channel(), $logger);   // same instance as default
+    }
+
+    public function testLogManagerFallbackCachesInstances(): void
+    {
+        $manager = new LogManager(['channels' => []]);
+
+        $this->assertSame($manager->channel('nope'), $manager->channel('nope'));
+        $this->assertSame($manager->channel(), $manager->channel());
+    }
+
+    public function testLogManagerFrameworkScenario(): void
+    {
+        // Framework LoggerProvider scenario: only 'default' set, no channels config.
+        $manager = new LogManager(['default' => 'app']);
+
+        $logger = $manager->channel();
+        $this->assertInstanceOf(LoggerInterface::class, $logger);
+        $this->assertSame('app', $logger->channel());
     }
 
     public function testLogManagerUnknownDriver(): void
